@@ -10,6 +10,7 @@ final class NotchWindowController {
     private let hosting: NSHostingView<AnyView>
     private let viewModel: NotchViewModel
     private var cancellables = Set<AnyCancellable>()
+    private var isHiddenForTeleprompter = false
 
     @MainActor
     init(viewModel: NotchViewModel) {
@@ -77,8 +78,23 @@ final class NotchWindowController {
         panel.orderFrontRegardless()
     }
 
+    /// Temporarily hides the DailyNotch hover panel while Teleprompter mode owns
+    /// the notch, then restores it cleanly once the teleprompter closes.
+    @MainActor
+    func setHiddenForTeleprompter(_ hidden: Bool) {
+        guard isHiddenForTeleprompter != hidden else { return }
+        isHiddenForTeleprompter = hidden
+        if hidden {
+            viewModel.expanded = false
+            panel.orderOut(nil)
+        } else {
+            reposition(animated: false)
+        }
+    }
+
     @MainActor
     private func reposition(animated: Bool) {
+        guard !isHiddenForTeleprompter else { return }
         let screen = viewModel.currentScreen
         let size = viewModel.targetSize
         // Snap to whole pixels. A fractional origin/size lands the rounded pill

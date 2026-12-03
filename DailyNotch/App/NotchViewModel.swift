@@ -7,6 +7,14 @@ import Combine
 final class NotchViewModel: ObservableObject {
     @Published var expanded = false
 
+    /// Day currently inspected inside the expanded notch dashboard. Resets to
+    /// today whenever the notch collapses so re-hovering always opens on today.
+    @Published var selectedDate: Date = Date()
+
+    /// Month currently displayed in the notch's compact calendar. Owned here so
+    /// collapsing the notch also resets month browsing back to the current month.
+    @Published var visibleMonth: Date = Date()
+
     /// Mirrors `store.settings.displayPreference`. Owned here (not derived) so
     /// the controller can subscribe to a single source of truth without poking
     /// into the store. The app delegate keeps this in sync both ways: a user
@@ -72,10 +80,9 @@ final class NotchViewModel: ObservableObject {
         return store.settings.minimalMode ? notchHeight + 8 : notchHeight + 14
     }
 
-    /// Fixed height: always exactly two visible to-do rows (the list scrolls if
-    /// there are more) alongside the weekday activity grid.
+    /// Fixed row heights for the to-do list. Shows 3 rows alongside the 6-week
+    /// calendar or 2 rows alongside the compact Activity heatmap.
     static let todoRowHeight: CGFloat = 52
-    static let visibleTodoRows = 2
     static let todoRowGap: CGFloat = 8
     /// Fixed heights of the dashboard's pieces. The views pin themselves to
     /// these so `expandedHeight` adds up to exactly what they draw; when the
@@ -88,18 +95,26 @@ final class NotchViewModel: ObservableObject {
     static let dashboardTopGap: CGFloat = 4
     static let dashboardBottomPadding: CGFloat = 18
 
-    static var todoListHeight: CGFloat {
+    var visibleTodoRows: Int {
+        store.settings.notchSidePanel == .calendar ? 3 : 2
+    }
+
+    var todoListHeight: CGFloat {
         let rows = CGFloat(visibleTodoRows)
-        return rows * todoRowHeight + (rows - 1) * todoRowGap
+        return rows * Self.todoRowHeight + (rows - 1) * Self.todoRowGap
     }
 
     var expandedHeight: CGFloat {
-        let todoColumn = Self.headerHeight + Self.columnSpacing + Self.todoListHeight
+        let todoColumn = Self.headerHeight + Self.columnSpacing + todoListHeight
             + Self.columnSpacing + Self.addRowHeight
-        // Header + only the week-rows the current month needs through today.
-        let heatmapColumn = Self.headerHeight + Self.heatmapHeaderSpacing
-            + StreakHeatmap.gridHeight(rows: StreakHeatmap.weekRows(for: Date()))
-        return notchHeight + Self.dashboardTopGap + max(todoColumn, heatmapColumn)
+        let sideColumn: CGFloat = switch store.settings.notchSidePanel {
+        case .calendar:
+            CalendarView.compactHeight
+        case .activity:
+            Self.headerHeight + Self.heatmapHeaderSpacing
+                + StreakHeatmap.gridHeight(rows: StreakHeatmap.weekRows(for: Date()))
+        }
+        return notchHeight + Self.dashboardTopGap + max(todoColumn, sideColumn)
             + Self.dashboardBottomPadding
     }
 
@@ -112,7 +127,9 @@ final class NotchViewModel: ObservableObject {
             ? notchWidth + minimalSideMargin * 2
             : notchWidth + activeEarWidth * 2
     }
-    var expandedWidth: CGFloat { 620 }
+    var expandedWidth: CGFloat {
+        store.settings.notchSidePanel == .calendar ? 648 : 620
+    }
 
     var targetSize: CGSize {
         expanded
@@ -144,6 +161,11 @@ final class NotchViewModel: ObservableObject {
 
         if inside {
             guard !expanded else { return }
+            let today = Date()
+            if !Calendar.current.isDate(selectedDate, inSameDayAs: today) {
+                selectedDate = today
+                visibleMonth = today
+            }
             withAnimation(.easeInEaseOut(duration: 0.24)) { expanded = true }
         } else {
             scheduleCollapse()
@@ -172,6 +194,9 @@ final class NotchViewModel: ObservableObject {
             guard let self, self.expanded, self.holdCount == 0,
                   !self.isPointerInside() else { return }
             withAnimation(.easeInEaseOut(duration: 0.24)) { self.expanded = false }
+            let today = Date()
+            self.selectedDate = today
+            self.visibleMonth = today
         }
         collapseTask = task
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: task)

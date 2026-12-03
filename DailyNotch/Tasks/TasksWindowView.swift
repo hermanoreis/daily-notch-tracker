@@ -31,10 +31,7 @@ struct TasksWindowView: View {
     enum Tab: String, CaseIterable { case day = "Day", unscheduled = "Unscheduled" }
 
     /// Days with unfinished tasks, for the dots in the month grid.
-    private var busyDays: Set<Date> {
-        let cal = Calendar.current
-        return Set(store.tasks.lazy.filter { !$0.isDone }.compactMap { $0.scheduledDate.map(cal.startOfDay) })
-    }
+    private var busyDays: Set<Date> { store.busyDays }
 
     private var listedTasks: [Task] {
         tab == .day ? store.tasks(on: selectedDate) : store.unscheduled
@@ -90,10 +87,12 @@ struct TasksWindowView: View {
                 .environmentObject(focus)
         }
         .onAppear {
+            consumePendingSelectedDate()
             consumePendingOpen()
             calendar.refresh(for: selectedDate)
         }
         .onChange(of: store.pendingOpenTaskID) { _, _ in consumePendingOpen() }
+        .onChange(of: store.pendingSelectedDate) { _, _ in consumePendingSelectedDate() }
         .onChange(of: selectedDate) { _, newDate in calendar.refresh(for: newDate) }
     }
 
@@ -273,6 +272,14 @@ struct TasksWindowView: View {
               let task = store.tasks.first(where: { $0.id == id }) else { return }
         editingTask = task
         store.pendingOpenTaskID = nil
+    }
+
+    /// Jump to a specific calendar day when the notch dashboard opened Tasks from that day.
+    private func consumePendingSelectedDate() {
+        guard let date = store.pendingSelectedDate else { return }
+        selectedDate = date
+        tab = .day
+        store.pendingSelectedDate = nil
     }
 
     private var headerTitle: String {

@@ -32,5 +32,9 @@
     <string>DailyNotch shows today's events next to your tasks. It only reads your calendar and never writes to it.</string>
     <key>NSCalendarsUsageDescription</key>
     <string>DailyNotch shows today's events next to your tasks. It only reads your calendar and never writes to it.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>DailyNotch listens to the microphone in Teleprompter mode so the script scrolls while you speak and pauses when you stop. Audio never leaves your Mac.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>DailyNotch recognizes your words locally on this Mac to keep the teleprompter on the line you are reading. Nothing is sent anywhere.</string>
 </dict>
 </plist>

@@ -1,5 +1,11 @@
 import Foundation
 
+/// Which side widget appears beside the To-Do list in the expanded notch dashboard.
+enum NotchSidePanel: String, Codable, CaseIterable, Equatable {
+    case calendar
+    case activity
+}
+
 /// User-tunable focus-timer knobs. Persisted in the same JSON file as tasks +
 /// sessions so the app boots with the user's last choice.
 struct FocusSettings: Codable, Equatable {
@@ -31,6 +37,9 @@ struct FocusSettings: Codable, Equatable {
     /// Whether ⌘⇧Space toggles the focus session from any app. Off frees the
     /// combination for another app that wants it.
     var globalHotkeyEnabled: Bool = true
+    /// Which widget sits on the right side of the expanded notch dashboard:
+    /// a navigable month calendar or the focus-activity heatmap.
+    var notchSidePanel: NotchSidePanel = .calendar
 
     static let `default` = FocusSettings()
 
@@ -49,7 +58,7 @@ struct FocusSettings: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case focusMinutes, notificationsEnabled, playSound
         case showTimeline, rainbowTimeline, minimalMode
-        case displayPreference, globalHotkeyEnabled
+        case displayPreference, globalHotkeyEnabled, notchSidePanel
     }
 
     init() {}
@@ -68,5 +77,11 @@ struct FocusSettings: Codable, Equatable {
         // by `DisplayPreference.init(from:)` which falls back to `.auto`.
         displayPreference = try c.decodeIfPresent(DisplayPreference.self, forKey: .displayPreference) ?? d.displayPreference
         globalHotkeyEnabled = try c.decodeIfPresent(Bool.self, forKey: .globalHotkeyEnabled) ?? d.globalHotkeyEnabled
+        if let rawPanel = try c.decodeIfPresent(String.self, forKey: .notchSidePanel),
+           let parsed = NotchSidePanel(rawValue: rawPanel) {
+            notchSidePanel = parsed
+        } else {
+            notchSidePanel = d.notchSidePanel
+        }
     }
 }

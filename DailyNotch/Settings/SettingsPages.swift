@@ -129,6 +129,18 @@ struct NotchSettingsPage: View {
                     isOn: $store.settings.rainbowTimeline)
                     .disabled(!store.settings.showTimeline)
             }
+            SettingsGroup(title: "Expanded panel") {
+                SettingsPickerRow(
+                    symbol: store.settings.notchSidePanel == .calendar ? "calendar" : "chart.bar.fill",
+                    color: Color(hex: "#0EA5E9"),
+                    title: "Side panel",
+                    subtitle: "Choose what appears beside your tasks when hovering the notch",
+                    selection: $store.settings.notchSidePanel
+                ) {
+                    Text("Tasks & Calendar").tag(NotchSidePanel.calendar)
+                    Text("Tasks & Activity").tag(NotchSidePanel.activity)
+                }
+            }
         }
     }
 }
