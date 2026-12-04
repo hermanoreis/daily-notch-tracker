@@ -9,6 +9,7 @@ struct TasksWindowView: View {
     @StateObject private var calendar = CalendarAuthModel()
 
     @State private var selectedDate = Date()
+    @State private var visibleMonth = Date()
     @State private var tab: Tab = .day
     @State private var showAddForm = false
     @State private var draftTitle = ""
@@ -31,10 +32,7 @@ struct TasksWindowView: View {
     enum Tab: String, CaseIterable { case day = "Day", unscheduled = "Unscheduled" }
 
     /// Days with unfinished tasks, for the dots in the month grid.
-    private var busyDays: Set<Date> {
-        let cal = Calendar.current
-        return Set(store.tasks.lazy.filter { !$0.isDone }.compactMap { $0.scheduledDate.map(cal.startOfDay) })
-    }
+    private var busyDays: Set<Date> { store.busyDays }
 
     private var listedTasks: [Task] {
         tab == .day ? store.tasks(on: selectedDate) : store.unscheduled
@@ -59,9 +57,17 @@ struct TasksWindowView: View {
                     .buttonStyle(.plain)
                     .help("Settings")
                 }
-                CalendarView(selectedDate: $selectedDate, busyDays: busyDays)
+                CalendarView(
+                    selectedDate: $selectedDate,
+                    busyDays: busyDays,
+                    externalVisibleMonth: $visibleMonth
+                )
                 Spacer()
-                Button("Today") { selectedDate = Date() }
+                Button("Today") {
+                    let today = Date()
+                    selectedDate = today
+                    visibleMonth = today
+                }
                     .keyboardShortcut("t")
                     .buttonStyle(.plain)
                     .font(.system(size: 12, weight: .medium))
@@ -90,10 +96,12 @@ struct TasksWindowView: View {
                 .environmentObject(focus)
         }
         .onAppear {
+            consumePendingSelectedDate()
             consumePendingOpen()
             calendar.refresh(for: selectedDate)
         }
         .onChange(of: store.pendingOpenTaskID) { _, _ in consumePendingOpen() }
+        .onChange(of: store.pendingSelectedDate) { _, _ in consumePendingSelectedDate() }
         .onChange(of: selectedDate) { _, newDate in calendar.refresh(for: newDate) }
     }
 
@@ -273,6 +281,15 @@ struct TasksWindowView: View {
               let task = store.tasks.first(where: { $0.id == id }) else { return }
         editingTask = task
         store.pendingOpenTaskID = nil
+    }
+
+    /// Jump to a specific calendar day when the notch dashboard opened Tasks from that day.
+    private func consumePendingSelectedDate() {
+        guard let date = store.pendingSelectedDate else { return }
+        selectedDate = date
+        visibleMonth = date
+        tab = .day
+        store.pendingSelectedDate = nil
     }
 
     private var headerTitle: String {

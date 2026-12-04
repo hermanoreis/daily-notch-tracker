@@ -20,6 +20,9 @@ final class Store: ObservableObject {
     /// Routing bus: set to a task id to request the Tasks window open its detail.
     @Published var pendingOpenTaskID: UUID?
 
+    /// Routing bus: set to a calendar day to open the Tasks window focused on that day.
+    @Published var pendingSelectedDate: Date?
+
     /// Called when a task is completed or deleted so dependents (the focus timer)
     /// can stop any running session for it. Wired up by the app. `record` says
     /// whether the in-flight session should still be persisted (true on complete,
@@ -123,6 +126,12 @@ final class Store: ObservableObject {
 
     var unscheduled: [Task] {
         tasks.filter { $0.scheduledDate == nil }.sorted(by: isBefore)
+    }
+
+    /// Start-of-day dates that have at least one unfinished task (used by the calendar grids).
+    var busyDays: Set<Date> {
+        let cal = Calendar.current
+        return Set(tasks.lazy.filter { !$0.isDone }.compactMap { $0.scheduledDate.map(cal.startOfDay) })
     }
 
     /// Days (normalized to start-of-day) that have at least one focus session.

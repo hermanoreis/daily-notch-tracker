@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Expanded hover panel: To-Do list on the left, streak heatmap on the right.
+/// Expanded hover panel: To-Do list on the left, calendar or activity heatmap on the right.
 struct NotchDashboardView: View {
     @EnvironmentObject private var vm: NotchViewModel
+    @EnvironmentObject private var store: Store
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
@@ -12,8 +13,20 @@ struct NotchDashboardView: View {
             Rectangle()
                 .fill(Color.white.opacity(0.07))
                 .frame(width: 1)
-            StreakHeatmap()
-                .frame(width: 204, alignment: .topLeading)
+
+            switch store.settings.notchSidePanel {
+            case .calendar:
+                CalendarView(
+                    selectedDate: $vm.selectedDate,
+                    busyDays: store.busyDays,
+                    style: .compact,
+                    externalVisibleMonth: $vm.visibleMonth
+                )
+                .frame(width: CalendarView.compactWidth, alignment: .topLeading)
+            case .activity:
+                StreakHeatmap()
+                    .frame(width: 204, alignment: .topLeading)
+            }
         }
         .padding(.horizontal, 18)
         // Clear the physical notch: content starts below the notch height.
@@ -22,7 +35,7 @@ struct NotchDashboardView: View {
     }
 }
 
-/// Left panel — task list with per-row start/stop + "Add a task".
+/// Left panel — task list for the active day with per-row start/stop + "Add a task".
 struct TodoPanel: View {
     @EnvironmentObject private var vm: NotchViewModel
     @EnvironmentObject private var store: Store
@@ -34,19 +47,58 @@ struct TodoPanel: View {
     private let rowHeight = NotchViewModel.todoRowHeight
     private let rowGap = NotchViewModel.todoRowGap
 
-    /// Today's tasks with done ones sorted to the bottom (Store.isBefore
+    private var activeDate: Date {
+        store.settings.notchSidePanel == .calendar ? vm.selectedDate : Date()
+    }
+
+    private var isToday: Bool {
+        Calendar.current.isDateInToday(activeDate)
+    }
+
+    private var headerTitle: String {
+        isToday
+            ? String(localized: "To Do")
+            : activeDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+    }
+
+    /// Active day's tasks with done ones sorted to the bottom (Store.isBefore
     /// handles that). We keep completed tasks visible so checking one off
     /// doesn't make it vanish — it just sinks.
-    private var todays: [Task] { store.tasks(on: Date()) }
+    private var dayTasks: [Task] { store.tasks(on: activeDate) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: NotchViewModel.columnSpacing) {
-            HStack {
-                Text("To Do")
+            HStack(spacing: 8) {
+                Text(headerTitle)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                if !isToday {
+                    Button {
+                        let today = Date()
+                        vm.selectedDate = today
+                        vm.visibleMonth = today
+                    } label: {
+                        Text("Today")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Theme.accent.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
                 Spacer()
-                Button { vm.openTasksWindow() } label: {
+                Button { AppDelegate.shared?.openTeleprompter() } label: {
+                    Image(systemName: "text.aligncenter")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Open Teleprompter")
+                Button { openTasksForSelectedDate() } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.textSecondary)
@@ -57,30 +109,46 @@ struct TodoPanel: View {
             }
             .frame(height: NotchViewModel.headerHeight)
 
-            // Exactly two rows tall; scrolls when there are more tasks.
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: rowGap) {
-                    ForEach(Array(todays.enumerated()), id: \.element.id) { index, task in
-                        TodoRow(
-                            task: task,
-                            index: index,
-                            isDragging: draggingFrom == index,
-                            onDragStart: { handleDragStart(index) },
-                            onDragChanged: { handleDragChanged($0) },
-                            onDragEnd: handleDragEnd
-                        )
-                        .offset(y: offsetForIndex(index))
-                        .opacity(draggingFrom != nil && draggingFrom != index ? 0.45 : 1.0)
-                        .zIndex(draggingFrom == index ? 1 : 0)
-                        .animation(.spring(response: 0.28, dampingFraction: 0.85),
-                                   value: targetIndex())
-                        .animation(.easeOut(duration: 0.12), value: draggingFrom)
+            // Three rows tall; scrolls when there are more tasks.
+            Group {
+                if dayTasks.isEmpty {
+                    VStack(spacing: 4) {
+                        Text(isToday ? "No tasks for today" : "No tasks scheduled")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.panel.opacity(0.55), in: RoundedRectangle(cornerRadius: Theme.panelCorner))
+                } else {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: rowGap) {
+                            ForEach(Array(dayTasks.enumerated()), id: \.element.id) { index, task in
+                                TodoRow(
+                                    task: task,
+                                    index: index,
+                                    isDragging: draggingFrom == index,
+                                    onDragStart: { handleDragStart(index) },
+                                    onDragChanged: { handleDragChanged($0) },
+                                    onDragEnd: handleDragEnd
+                                )
+                                .offset(y: offsetForIndex(index))
+                                .opacity(draggingFrom != nil && draggingFrom != index ? 0.45 : 1.0)
+                                .zIndex(draggingFrom == index ? 1 : 0)
+                                .animation(.spring(response: 0.28, dampingFraction: 0.85),
+                                           value: targetIndex())
+                                .animation(.easeOut(duration: 0.12), value: draggingFrom)
+                            }
+                        }
                     }
                 }
             }
-            .frame(height: NotchViewModel.todoListHeight)
+            .frame(height: vm.todoListHeight)
+            .onChange(of: vm.selectedDate) { _, _ in
+                draggingFrom = nil
+                dragOffset = 0
+            }
 
-            Button { vm.openTasksWindow() } label: {
+            Button { openTasksForSelectedDate() } label: {
                 Text("Add a task")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textSecondary)
@@ -90,6 +158,11 @@ struct TodoPanel: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    private func openTasksForSelectedDate() {
+        store.pendingSelectedDate = activeDate
+        vm.openTasksWindow()
     }
 
     // MARK: - Custom drag bookkeeping
@@ -111,7 +184,7 @@ struct TodoPanel: View {
                 // downward move needs +1 to actually land past its new
                 // neighbor (otherwise it stops one slot short of the bottom).
                 let dest = to > from ? to + 1 : to
-                store.moveTasks(in: todays, from: IndexSet(integer: from), to: dest)
+                store.moveTasks(in: dayTasks, from: IndexSet(integer: from), to: dest)
             }
         }
         draggingFrom = nil
@@ -121,7 +194,7 @@ struct TodoPanel: View {
     /// Where the dragged row would land if released right now.
     private func targetIndex() -> Int {
         guard let from = draggingFrom else { return 0 }
-        let total = todays.count
+        let total = dayTasks.count
         guard total > 0 else { return 0 }
         let stride = rowHeight + rowGap
         // Center-based: the row whose center is closest to the dragged row's

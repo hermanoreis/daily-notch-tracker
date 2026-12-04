@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Pages of the settings window.
 enum SettingsPageID: String, CaseIterable, Identifiable {
-    case focus, notch, display, alerts, calendar, general, shortcuts, about
+    case focus, notch, display, alerts, calendar, teleprompter, voice, general, shortcuts, about
 
     var id: String { rawValue }
 
@@ -14,6 +14,8 @@ enum SettingsPageID: String, CaseIterable, Identifiable {
         case .display: return "Display"
         case .alerts: return "Alerts"
         case .calendar: return "Calendar"
+        case .teleprompter: return "Teleprompter"
+        case .voice: return "settings_page_voice"
         case .general: return "General"
         case .shortcuts: return "Shortcuts"
         case .about: return "About"
@@ -27,6 +29,8 @@ enum SettingsPageID: String, CaseIterable, Identifiable {
         case .display: return "display"
         case .alerts: return "bell.badge.fill"
         case .calendar: return "calendar"
+        case .teleprompter: return "text.aligncenter"
+        case .voice: return "mic.fill"
         case .general: return "gearshape.fill"
         case .shortcuts: return "keyboard.fill"
         case .about: return "info.circle.fill"
@@ -40,6 +44,8 @@ enum SettingsPageID: String, CaseIterable, Identifiable {
         case .display: return Color(hex: "#0EA5E9")
         case .alerts: return Color(hex: "#EF4444")
         case .calendar: return Color(hex: "#E0457B")
+        case .teleprompter: return Color(hex: "#14B8A6")
+        case .voice: return Color(hex: "#EC4899")
         case .general: return Color(hex: "#6B7280")
         case .shortcuts: return Color(hex: "#6366F1")
         case .about: return Color(hex: "#475569")
@@ -51,10 +57,12 @@ enum SettingsPageID: String, CaseIterable, Identifiable {
     var searchableSettings: [String] {
         switch self {
         case .focus: return ["Focus length", "Today's progress"]
-        case .notch: return ["Standard", "Minimal", "Progress timeline", "RGB timeline"]
+        case .notch: return ["Standard", "Minimal", "Progress timeline", "RGB timeline", "Side panel"]
         case .display: return ["Show the notch on", "Connected displays"]
         case .alerts: return ["Notification", "Sound", "Notifications are off"]
         case .calendar: return ["Calendar access"]
+        case .teleprompter: return ["label_font_size", "label_scroll_speed", "mirror_menu", "toggle_show_in_capture"]
+        case .voice: return ["toggle_listen", "voice_mode_level", "voice_mode_follow", "picker_microphone"]
         case .general: return ["Open at login", "Language", "Your data", "Restore defaults"]
         case .shortcuts: return ["Start or stop focus", "From any app", "Tasks window", "Menu bar"]
         case .about: return ["Updates", "Source code", "Privacy"]
@@ -63,6 +71,7 @@ enum SettingsPageID: String, CaseIterable, Identifiable {
 
     static let sections: [[SettingsPageID]] = [
         [.focus, .notch, .display, .alerts, .calendar],
+        [.teleprompter, .voice],
         [.general, .shortcuts, .about],
     ]
 }
@@ -168,6 +177,8 @@ struct SettingsWindowView: View {
                 case .display: DisplaySettingsPage()
                 case .alerts: AlertsSettingsPage()
                 case .calendar: CalendarSettingsPage()
+                case .teleprompter: TeleprompterSettingsPage()
+                case .voice: TeleprompterVoiceSettingsPage()
                 case .general: GeneralSettingsPage()
                 case .shortcuts: ShortcutsSettingsPage()
                 case .about: AboutSettingsPage()
@@ -338,7 +349,7 @@ private struct SidebarRow: View {
 }
 
 /// The sidebar's glass: the desktop behind the window shows through, softened.
-private struct SidebarMaterial: NSViewRepresentable {
+struct SidebarMaterial: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = .sidebar

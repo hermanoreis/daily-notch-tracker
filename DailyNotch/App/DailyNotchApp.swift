@@ -18,6 +18,13 @@ struct DailyNotchApp: App {
             }
             .keyboardShortcut(.space, modifiers: [.command, .shift])
             Divider()
+            Button(focusMenu.isTeleprompterOpen ? "Close Teleprompter" : "Open Teleprompter") {
+                appDelegate.toggleTeleprompter()
+            }
+            .keyboardShortcut("p", modifiers: [.command, .shift])
+            Button("Scripts…") { appDelegate.showScriptsWindow() }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+            Divider()
             Button("Settings…") { appDelegate.showSettingsWindow() }
                 .keyboardShortcut(",")
             if let update = updateChecker.availableUpdate {
@@ -49,7 +56,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = Store()
     lazy var focus = FocusTimer(store: store)
     private var notchController: NotchWindowController?
+    private var teleprompterWindow: NotchWindow?
     private var tasksController: TasksWindowController?
+    private var scriptsController: ScriptsWindowController?
     private var settingsController: SettingsWindowController?
     private var viewModel: NotchViewModel?
     private let hotkey = GlobalHotkey()
@@ -119,6 +128,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 vm?.displayPreference = preference
             }
         notchController = NotchWindowController(viewModel: vm)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        NotchyState.shared.speechFollower.stop()
+        NotchyState.shared.audioMonitor.stop()
+    }
+
+    // MARK: - Teleprompter
+
+    private func ensureTeleprompterWindow() {
+        if teleprompterWindow != nil { return }
+        let state = NotchyState.shared
+        state.windowController.onRequestClose = { [weak self] in
+            self?.closeTeleprompter()
+        }
+        let contentView = TeleprompterView()
+            .environmentObject(state.windowController)
+            .environmentObject(state.audioMonitor)
+            .environmentObject(state.scrollController)
+            .environmentObject(state.speechFollower)
+        let window = NotchWindow()
+        window.contentView = NSHostingView(rootView: contentView)
+        state.windowController.setWindow(window)
+        teleprompterWindow = window
+    }
+
+    func openTeleprompter() {
+        let isNew = teleprompterWindow == nil
+        notchController?.setHiddenForTeleprompter(true)
+        NotchyState.shared.windowController.markOpen()
+        ensureTeleprompterWindow()
+        NotchyState.shared.windowController.showTeleprompter()
+        teleprompterWindow?.makeKeyAndOrderFront(nil)
+        if !isNew { NotchyState.shared.prompterDidAppear() }
+        FocusMenuState.shared.update(isTeleprompterOpen: true)
+    }
+
+    func closeTeleprompter() {
+        NotchyState.shared.windowController.markClosed()
+        teleprompterWindow?.orderOut(nil)
+        NotchyState.shared.prompterDidDisappear()
+        FocusMenuState.shared.update(isTeleprompterOpen: false)
+        notchController?.setHiddenForTeleprompter(false)
+    }
+
+    func toggleTeleprompter() {
+        if teleprompterWindow?.isVisible ?? false {
+            closeTeleprompter()
+        } else {
+            openTeleprompter()
+        }
+    }
+
+    func showScriptsWindow(newScript: Bool = false, select id: UUID? = nil) {
+        if scriptsController == nil {
+            let c = ScriptsWindowController()
+            c.onClose = { [weak self] in
+                self?.scriptsController = nil
+                self?.userWindowDidClose()
+            }
+            scriptsController = c
+            bumpUserWindowCount()
+        }
+        scriptsController?.show(newScript: newScript, select: id)
     }
 
     func showTasksWindow() {

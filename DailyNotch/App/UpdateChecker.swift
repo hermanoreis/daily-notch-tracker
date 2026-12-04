@@ -30,7 +30,7 @@ final class UpdateChecker: ObservableObject {
     }
 
     /// `owner/repo` for the releases endpoint.
-    private let repo = "lucianodiisouza/daily-notch-tracker"
+    private let repo = "hermanoreis/daily-notch-tracker"
 
     /// Don't hammer the API — re-check at most this often.
     private let minInterval: TimeInterval = 60 * 60 * 6

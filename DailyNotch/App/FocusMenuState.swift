@@ -9,6 +9,7 @@ import Combine
 @MainActor
 final class FocusMenuState: ObservableObject {
     @Published private(set) var isFocusing: Bool = false
+    @Published private(set) var isTeleprompterOpen: Bool = false
     /// Whether the ⌘⇧Space hotkey is installed. False when it is switched off,
     /// or when another app already owns the combination.
     @Published var hotkeyRegistered: Bool = false
@@ -16,5 +17,9 @@ final class FocusMenuState: ObservableObject {
 
     func update(isFocusing: Bool) {
         self.isFocusing = isFocusing
+    }
+
+    func update(isTeleprompterOpen: Bool) {
+        self.isTeleprompterOpen = isTeleprompterOpen
     }
 }
