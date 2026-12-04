@@ -36,12 +36,16 @@ private final class PlainTextPasteTextView: NSTextView {
 /// 0 = left, 1 = center, 2 = right, 3 = justify
 struct TeleprompterTextView: NSViewRepresentable {
     @Binding var text: String
+    /// ID of the currently selected script so external switches to an empty script replace the view cleanly.
+    var scriptId: UUID? = nil
     let scrollController: ScrollController
     let speechFollower: SpeechFollower
     var fontSize: Double
     var textColor: Color
     var textOpacity: Double = 1
     var alignmentMode: Int = 0
+    /// Whether "follow my words" voice tracking is active (enables click-to-seek even if highlights are off).
+    var isFollowingWords: Bool = false
     /// Fade the words already read and mark the current one ("follow my words").
     var showsReadingPosition: Bool = false
 
@@ -95,6 +99,7 @@ struct TeleprompterTextView: NSViewRepresentable {
         textView.delegate = context.coordinator
         context.coordinator.textView = textView
         context.coordinator.scrollView = scrollView
+        context.coordinator.lastScriptId = scriptId
         context.coordinator.observe(scrollView: scrollView, scrollController: scrollController, follower: speechFollower)
         return scrollView
     }
@@ -103,15 +108,18 @@ struct TeleprompterTextView: NSViewRepresentable {
         guard let textView = scrollView.documentView as? NSTextView else { return }
         let coordinator = context.coordinator
         coordinator.parent = self
-        if !coordinator.ignoreNextSyncFromBinding {
+        let scriptSwitched = coordinator.lastScriptId != scriptId
+        if scriptSwitched {
+            coordinator.lastScriptId = scriptId
+            coordinator.ignoreNextSyncFromBinding = false
             if textView.string != text {
-                // Never blank the view with an empty binding that has not caught up yet (e.g. right after a paste);
-                // push the view's text back instead.
-                if text.isEmpty && !textView.string.isEmpty {
-                    coordinator.parent.text = textView.string
-                } else {
-                    textView.string = text
-                }
+                textView.string = text
+            }
+        } else if !coordinator.ignoreNextSyncFromBinding {
+            if textView.string != text {
+                // Only guard against transient empty binding during an in-place edit on the same script;
+                // external script selections (including empty scripts) are handled by `scriptSwitched` above.
+                textView.string = text
             }
         } else {
             coordinator.ignoreNextSyncFromBinding = false
@@ -150,6 +158,7 @@ struct TeleprompterTextView: NSViewRepresentable {
         weak var scrollView: NSScrollView?
         /// When true, the next updateNSView leaves the text view's string alone (it is the source of the change).
         var ignoreNextSyncFromBinding = false
+        var lastScriptId: UUID?
         private var scrollBoundsObserver: NSObjectProtocol?
         private var cancellables = Set<AnyCancellable>()
         private weak var scrollController: ScrollController?
@@ -309,7 +318,7 @@ struct TeleprompterTextView: NSViewRepresentable {
 
         /// Clicking a word while following speech continues from that word.
         func textViewDidChangeSelection(_ notification: Notification) {
-            guard parent.showsReadingPosition, let textView, NSApp.currentEvent?.type == .leftMouseUp
+            guard parent.isFollowingWords, let textView, NSApp.currentEvent?.type == .leftMouseUp
                     || NSApp.currentEvent?.type == .leftMouseDown else { return }
             let selection = textView.selectedRange()
             guard selection.length == 0 else { return }

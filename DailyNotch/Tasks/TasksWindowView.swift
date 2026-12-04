@@ -9,6 +9,7 @@ struct TasksWindowView: View {
     @StateObject private var calendar = CalendarAuthModel()
 
     @State private var selectedDate = Date()
+    @State private var visibleMonth = Date()
     @State private var tab: Tab = .day
     @State private var showAddForm = false
     @State private var draftTitle = ""
@@ -56,9 +57,17 @@ struct TasksWindowView: View {
                     .buttonStyle(.plain)
                     .help("Settings")
                 }
-                CalendarView(selectedDate: $selectedDate, busyDays: busyDays)
+                CalendarView(
+                    selectedDate: $selectedDate,
+                    busyDays: busyDays,
+                    externalVisibleMonth: $visibleMonth
+                )
                 Spacer()
-                Button("Today") { selectedDate = Date() }
+                Button("Today") {
+                    let today = Date()
+                    selectedDate = today
+                    visibleMonth = today
+                }
                     .keyboardShortcut("t")
                     .buttonStyle(.plain)
                     .font(.system(size: 12, weight: .medium))
@@ -278,6 +287,7 @@ struct TasksWindowView: View {
     private func consumePendingSelectedDate() {
         guard let date = store.pendingSelectedDate else { return }
         selectedDate = date
+        visibleMonth = date
         tab = .day
         store.pendingSelectedDate = nil
     }

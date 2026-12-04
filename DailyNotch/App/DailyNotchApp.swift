@@ -157,6 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func openTeleprompter() {
         let isNew = teleprompterWindow == nil
         notchController?.setHiddenForTeleprompter(true)
+        NotchyState.shared.windowController.markOpen()
         ensureTeleprompterWindow()
         NotchyState.shared.windowController.showTeleprompter()
         teleprompterWindow?.makeKeyAndOrderFront(nil)
@@ -165,6 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func closeTeleprompter() {
+        NotchyState.shared.windowController.markClosed()
         teleprompterWindow?.orderOut(nil)
         NotchyState.shared.prompterDidDisappear()
         FocusMenuState.shared.update(isTeleprompterOpen: false)

@@ -90,14 +90,20 @@ struct FolderTreeSidebarView: View {
                 folderToDelete = nil
             }
             Button(String(localized: "move_scripts_to_parent")) {
-                if let path = folderToDelete {
-                    store.deleteFolder(path: path, moveScriptsToParent: true)
+                if let path = folderToDelete, store.deleteFolder(path: path, moveScriptsToParent: true) {
+                    if selectedFolderPath == path || selectedFolderPath.hasPrefix(path + "/") {
+                        selectedFolderPath = parentPath(of: path)
+                    }
+                    expandedFolderPaths = Set(expandedFolderPaths.filter { $0 != path && !$0.hasPrefix(path + "/") })
                 }
                 folderToDelete = nil
             }
             Button(String(localized: "delete_folder_and_scripts"), role: .destructive) {
-                if let path = folderToDelete {
-                    store.deleteFolder(path: path, moveScriptsToParent: false)
+                if let path = folderToDelete, store.deleteFolder(path: path, moveScriptsToParent: false) {
+                    if selectedFolderPath == path || selectedFolderPath.hasPrefix(path + "/") {
+                        selectedFolderPath = parentPath(of: path)
+                    }
+                    expandedFolderPaths = Set(expandedFolderPaths.filter { $0 != path && !$0.hasPrefix(path + "/") })
                 }
                 folderToDelete = nil
             }
@@ -111,10 +117,23 @@ struct FolderTreeSidebarView: View {
                 renamedFolderName = ""
             }
             Button(String(localized: "ok")) {
-                if let oldPath = folderToRename, !renamedFolderName.trimmingCharacters(in: .whitespaces).isEmpty {
+                let trimmed = renamedFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let oldPath = folderToRename, !trimmed.isEmpty {
                     let parent = parentPath(of: oldPath)
-                    let newPath = parent.isEmpty ? renamedFolderName : parent + "/" + renamedFolderName
-                    store.renameFolder(oldPath: oldPath, newPath: newPath)
+                    let newPath = parent.isEmpty ? trimmed : parent + "/" + trimmed
+                    if let validNewPath = ScriptStore.validatedFolderPath(newPath),
+                       store.renameFolder(oldPath: oldPath, newPath: validNewPath) {
+                        if selectedFolderPath == oldPath {
+                            selectedFolderPath = validNewPath
+                        } else if selectedFolderPath.hasPrefix(oldPath + "/") {
+                            selectedFolderPath = validNewPath + String(selectedFolderPath.dropFirst(oldPath.count))
+                        }
+                        expandedFolderPaths = Set(expandedFolderPaths.map { p in
+                            if p == oldPath { return validNewPath }
+                            if p.hasPrefix(oldPath + "/") { return validNewPath + String(p.dropFirst(oldPath.count)) }
+                            return p
+                        })
+                    }
                 }
                 folderToRename = nil
                 renamedFolderName = ""

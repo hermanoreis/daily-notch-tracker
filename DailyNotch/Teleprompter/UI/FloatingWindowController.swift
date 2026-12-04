@@ -7,8 +7,9 @@ final class FloatingWindowController: ObservableObject {
     /// Atraso antes de recolher, para evitar piscar quando o mouse fica na borda da área do notch.
     private var collapseWorkItem: DispatchWorkItem?
 
+    /// True while Teleprompter mode is explicitly open; prevents display/settings updates from ordering a closed window front.
+    @Published private(set) var isOpen = false
     /// When true, the window expands below the notch so you can paste and see the teleprompter.
-    /// When there's text, collapse only via button; when empty, collapse on mouse exit too.
     @Published private(set) var isExpanded = true
     /// True from collapseNow() until the frame animation finishes; keeps bar shape (no capsule) during shrink.
     @Published private(set) var isCollapseAnimationInProgress = false
@@ -27,6 +28,17 @@ final class FloatingWindowController: ObservableObject {
     /// Called when the user closes/collapses the teleprompter to return to DailyNotch mode.
     var onRequestClose: (() -> Void)?
 
+    func markOpen() {
+        isOpen = true
+    }
+
+    func markClosed() {
+        collapseWorkItem?.cancel()
+        collapseWorkItem = nil
+        persistCurrentWindowSizeBeforeCollapse()
+        isOpen = false
+    }
+
     /// Call when mouse enters the notch (expand). In unified DailyNotch mode,
     /// the teleprompter stays open until explicitly closed via button, menu, or shortcut.
     func setExpanded(_ expanded: Bool) {
@@ -36,7 +48,7 @@ final class FloatingWindowController: ObservableObject {
         if expanded {
             guard isExpanded != true else { return }
             isExpanded = true
-            updateWindowFrame(animated: true)
+            if isOpen { updateWindowFrame(animated: true) }
         }
     }
 
@@ -47,6 +59,7 @@ final class FloatingWindowController: ObservableObject {
 
     /// Expand and bring window to front (e.g. from menu or shortcut).
     func showTeleprompter() {
+        isOpen = true
         setExpanded(true)
         updateWindowFrame(animated: false)
         window?.makeKeyAndOrderFront(nil)
@@ -83,6 +96,7 @@ final class FloatingWindowController: ObservableObject {
 
     /// Call when Settings change (e.g. window width) to reposition the window.
     func refreshWindowFrame() {
+        guard isOpen else { return }
         updateWindowFrame(animated: true)
     }
 
@@ -123,14 +137,51 @@ final class FloatingWindowController: ObservableObject {
     }
 
     /// Call when drag ends to commit the final position to UserDefaults.
-    /// Also updates preferred display to the screen where the window ended up, so the app "knows" which monitor it's on.
+    /// Ensures the saved frame lands on an actual display (never in a dead gap between offset monitors).
     func commitWindowFreeOrigin(_ origin: CGPoint) {
-        UserDefaults.standard.set(origin.x, forKey: NotchyKeys.windowFreeOriginX)
-        UserDefaults.standard.set(origin.y, forKey: NotchyKeys.windowFreeOriginY)
         temporaryFreeOrigin = nil
-        if let window = window, let screen = screenContaining(window: window), let displayID = screen.displayID {
-            UserDefaults.standard.set(Int(displayID), forKey: NotchyKeys.preferredDisplayID)
+        var committed = origin
+        if let window = window {
+            let candidate = CGRect(origin: origin, size: window.frame.size)
+            if let fallback = targetScreen() ?? NSScreen.screens.first {
+                let safe = ensureFrameOnDisplay(candidate, fallbackScreen: fallback)
+                committed = safe.origin
+                if safe.origin != window.frame.origin {
+                    window.setFrameOrigin(safe.origin)
+                }
+            }
+            if let screen = screenContaining(window: window), let displayID = screen.displayID {
+                UserDefaults.standard.set(Int(displayID), forKey: NotchyKeys.preferredDisplayID)
+            }
         }
+        UserDefaults.standard.set(committed.x, forKey: NotchyKeys.windowFreeOriginX)
+        UserDefaults.standard.set(committed.y, forKey: NotchyKeys.windowFreeOriginY)
+    }
+
+    /// Ensures a free-positioned frame has a usable overlap with an actual display's visible frame.
+    private func ensureFrameOnDisplay(_ frame: CGRect, fallbackScreen: NSScreen) -> CGRect {
+        let screens = NSScreen.screens
+        let minOverlapW = min(80, frame.width * 0.25)
+        let minOverlapH = min(80, frame.height * 0.25)
+        if screens.contains(where: { screen in
+            let inter = screen.visibleFrame.intersection(frame)
+            return !inter.isNull && inter.width >= minOverlapW && inter.height >= minOverlapH
+        }) {
+            return frame
+        }
+        // Pick the screen whose visibleFrame is closest to the frame center, then clamp fully inside it.
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        let bestScreen = screens.min(by: { a, b in
+            let da = hypot(a.visibleFrame.midX - center.x, a.visibleFrame.midY - center.y)
+            let db = hypot(b.visibleFrame.midX - center.x, b.visibleFrame.midY - center.y)
+            return da < db
+        }) ?? fallbackScreen
+        let vf = bestScreen.visibleFrame
+        let clampedW = min(frame.width, vf.width)
+        let clampedH = min(frame.height, vf.height)
+        let x = min(max(vf.minX, frame.origin.x), vf.maxX - clampedW)
+        let y = min(max(vf.minY, frame.origin.y), vf.maxY - clampedH)
+        return CGRect(x: x, y: y, width: clampedW, height: clampedH)
     }
 
     /// Pin the window back to the notch (e.g. from a menu or double‑click on drag handle).
@@ -226,8 +277,10 @@ final class FloatingWindowController: ObservableObject {
         window.minSize = NSSize(width: Self.minWindowWidth, height: 200)
 
         applyWindowOpacity()
-        updateWindowFrame(animated: false)
-        window.makeKeyAndOrderFront(nil)
+        if isOpen {
+            updateWindowFrame(animated: false)
+            window.makeKeyAndOrderFront(nil)
+        }
     }
 
     /// Durante o arrasto do resize, usamos esses valores em vez de UserDefaults para evitar lag.
@@ -336,8 +389,10 @@ final class FloatingWindowController: ObservableObject {
                 windowX = max(visible.minX, min(visible.maxX - windowWidth, centerX))
             }
         } else if customW > 0 {
-            // Expandido: largura custom; centralizado na tela (não na borda do notch) para crescer pelos dois lados
-            let effectiveW = max(Self.minWindowWidth, min(1200, customW))
+            // Expandido: largura custom limitada à largura visível do display (sem sobrescrever a preferência salva)
+            let maxAllowedW = min(1200, visible.width)
+            let minAllowedW = min(Self.minWindowWidth, maxAllowedW)
+            let effectiveW = max(minAllowedW, min(maxAllowedW, customW))
             windowWidth = effectiveW
             let centerX = screenCenterX - effectiveW / 2
             windowX = max(visible.minX, min(visible.maxX - effectiveW, centerX))
@@ -386,16 +441,16 @@ final class FloatingWindowController: ObservableObject {
                 origin = CGPoint(x: freeX, y: freeY)
             }
             // Never open at (0,0) — treat as "use notch" so window opens centered in notch, not in corner
-            let visible = combinedVisibleFrameOfAllScreens()
-            let isInvalidOrigin = (origin.x == 0 && origin.y == 0) || !visible.contains(CGPoint(x: origin.x + targetFrame.width / 2, y: origin.y + targetFrame.height / 2))
-            if isInvalidOrigin && !isDragging {
-                // Use notch position for this open (last position was invalid or never set)
+            if origin.x == 0 && origin.y == 0 && !isDragging {
                 targetFrame = notchFrame(screen: screen, height: height)
-            } else {
+            } else if isDragging {
                 targetFrame.origin = origin
-                // Clamp to the union of all screens' visible frames so the window can be dragged to any monitor
+                let visible = combinedVisibleFrameOfAllScreens()
                 targetFrame.origin.x = min(max(visible.minX, targetFrame.origin.x), visible.maxX - targetFrame.width)
                 targetFrame.origin.y = min(max(visible.minY, targetFrame.origin.y), visible.maxY - targetFrame.height)
+            } else {
+                targetFrame.origin = origin
+                targetFrame = ensureFrameOnDisplay(targetFrame, fallbackScreen: screen)
             }
         }
 
@@ -405,8 +460,10 @@ final class FloatingWindowController: ObservableObject {
                 ctx.duration = 0.2
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 window.animator().setFrame(targetFrame, display: true)
-            }, completionHandler: { [weak window] in
-                window?.orderFrontRegardless()
+            }, completionHandler: { [weak self, weak window] in
+                if self?.isOpen == true {
+                    window?.orderFrontRegardless()
+                }
                 completion?()
             })
         } else if isDragging {
@@ -425,12 +482,15 @@ final class FloatingWindowController: ObservableObject {
             }
         } else {
             window.setFrame(targetFrame, display: true)
-            window.orderFrontRegardless()
+            if isOpen {
+                window.orderFrontRegardless()
+            }
         }
     }
 
     /// Reposition when screen layout changes (e.g. display connected).
     private func positionInNotch() {
+        guard isOpen else { return }
         updateWindowFrame(animated: false)
     }
 

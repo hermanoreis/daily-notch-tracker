@@ -162,10 +162,8 @@ final class NotchViewModel: ObservableObject {
         if inside {
             guard !expanded else { return }
             let today = Date()
-            if !Calendar.current.isDate(selectedDate, inSameDayAs: today) {
-                selectedDate = today
-                visibleMonth = today
-            }
+            selectedDate = today
+            visibleMonth = today
             withAnimation(.easeInEaseOut(duration: 0.24)) { expanded = true }
         } else {
             scheduleCollapse()

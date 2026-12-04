@@ -42,6 +42,7 @@ struct ScriptEditorView: View {
                         }
                     Spacer(minLength: 8)
                     Button {
+                        commitNow()
                         _ = store.exportScriptAsTXT(id: s.id)
                     } label: {
                         Label(String(localized: "export_script"), systemImage: "square.and.arrow.up")

@@ -22,7 +22,19 @@ final class ScrollController: ObservableObject {
     var maxOffset: CGFloat = .greatestFiniteMagnitude
 
     /// Where the text view wants the scroll to settle while following spoken words.
-    var followTarget: CGFloat?
+    var followTarget: CGFloat? {
+        didSet { onFollowTargetChanged?() }
+    }
+
+    /// True while Follow mode has a target that still requires animated movement.
+    var hasPendingFollowMovement: Bool {
+        guard let target = followTarget else { return false }
+        let clamped = min(max(0, target), maxOffset)
+        return abs(clamped - scrollOffset) > 0.5
+    }
+
+    /// Called when `followTarget` is updated or finishes settling so the owner can start/stop the 120 Hz timer.
+    var onFollowTargetChanged: (() -> Void)?
 
     var isPaused: () -> Bool = { false }
     var isAutoScrolling: () -> Bool = { false }
@@ -71,9 +83,17 @@ final class ScrollController: ObservableObject {
         lastTick = now
         // Following words comes first: the voice leads, so the play button and hover pause do not apply.
         if isFollowingWords() {
-            guard let target = followTarget else { return }
-            let distance = target - scrollOffset
-            guard abs(distance) > 0.5 else { return }
+            guard let target = followTarget else {
+                onFollowTargetChanged?()
+                return
+            }
+            let clamped = min(max(0, target), maxOffset)
+            let distance = clamped - scrollOffset
+            guard abs(distance) > 0.5 else {
+                scrollOffset = clamped
+                onFollowTargetChanged?()
+                return
+            }
             // Ease: cover about a tenth of the gap every 1/60 s, so a new line glides in over a third of a second.
             scrollOffset += distance * (1 - pow(0.9, dt * 60))
             return

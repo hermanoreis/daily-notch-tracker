@@ -46,6 +46,11 @@ final class SpeechFollower: ObservableObject {
     /// The macOS 26 engine, when it is the one running (typed Any so the class can load on older systems).
     private var transcriber: AnyObject?
     private var startTask: _Concurrency.Task<Void, Never>?
+    private var retryWorkItem: DispatchWorkItem?
+    private var legacyRetryCount = 0
+    private var legacyLocaleName = ""
+    /// Unique identifier for the current listening session so stale async startups cannot hijack a newer session.
+    private var sessionID = UUID()
     private let feed = AudioFeed()
     private var wantsToListen = false
     private weak var audio: AudioMonitor?
@@ -59,8 +64,13 @@ final class SpeechFollower: ObservableObject {
         script = text
         words = Self.tokenize(text)
         if let location {
-            cursor = (words.firstIndex { $0.range.location >= location } ?? words.count) - 1
-            currentWordRange = cursor >= 0 ? words[cursor].range : nil
+            if let exact = words.firstIndex(where: { $0.range.location == location }) {
+                cursor = exact
+                currentWordRange = words[exact].range
+            } else {
+                cursor = (words.firstIndex { $0.range.location > location } ?? words.count) - 1
+                currentWordRange = cursor >= 0 ? words[cursor].range : nil
+            }
         } else {
             cursor = -1
             currentWordRange = nil
@@ -68,10 +78,11 @@ final class SpeechFollower: ObservableObject {
         if wantsToListen, let audio {
             // A script in another language needs another recognizer.
             let current = activeLocale?.identifier
+            let sid = sessionID
             _Concurrency.Task { [weak self] in
                 guard let self else { return }
                 let locale = await self.resolvedLocale()
-                if locale.identifier != current, self.wantsToListen {
+                if locale.identifier != current, self.wantsToListen, self.sessionID == sid {
                     self.stop()
                     self.start(audio: audio)
                 }
@@ -97,16 +108,18 @@ final class SpeechFollower: ObservableObject {
     func start(audio: AudioMonitor) {
         self.audio = audio
         wantsToListen = true
+        sessionID = UUID()
+        let sid = sessionID
         switch SFSpeechRecognizer.authorizationStatus() {
         case .authorized:
-            beginRecognition()
+            beginRecognition(sessionID: sid)
         case .notDetermined:
             status = .askingPermission
             SFSpeechRecognizer.requestAuthorization { [weak self] _ in
                 DispatchQueue.main.async {
-                    guard let self, self.wantsToListen else { return }
+                    guard let self, self.wantsToListen, self.sessionID == sid else { return }
                     if SFSpeechRecognizer.authorizationStatus() == .authorized {
-                        self.beginRecognition()
+                        self.beginRecognition(sessionID: sid)
                     } else {
                         self.status = .denied
                     }
@@ -121,8 +134,12 @@ final class SpeechFollower: ObservableObject {
 
     func stop() {
         wantsToListen = false
+        sessionID = UUID()
         startTask?.cancel()
         startTask = nil
+        retryWorkItem?.cancel()
+        retryWorkItem = nil
+        legacyRetryCount = 0
         audio?.setBufferHandler(nil)
         feed.consumer = nil
         task?.cancel()
@@ -135,61 +152,95 @@ final class SpeechFollower: ObservableObject {
         status = .idle
     }
 
-    private func beginRecognition() {
+    private func beginRecognition(sessionID sid: UUID) {
         let feed = self.feed
         audio?.setBufferHandler { buffer in feed.push(buffer) }
+        startTask?.cancel()
         startTask = _Concurrency.Task { [weak self] in
             guard let self else { return }
             let locale = await self.resolvedLocale()
-            guard !_Concurrency.Task.isCancelled, self.wantsToListen else { return }
+            guard !_Concurrency.Task.isCancelled, self.wantsToListen, self.sessionID == sid else { return }
             self.activeLocale = locale
             let name = Locale.current.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
-            if #available(macOS 26.0, *), SpeechTranscriber.isAvailable,
-               await SpeechTranscriber.supportedLocale(equivalentTo: locale) != nil {
-                await self.beginTranscriber(locale: locale, name: name)
+            if #available(macOS 26.0, *), SpeechTranscriber.isAvailable {
+                let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale)
+                guard !_Concurrency.Task.isCancelled, self.wantsToListen, self.sessionID == sid else { return }
+                if supported != nil {
+                    await self.beginTranscriber(locale: locale, name: name, sessionID: sid)
+                } else {
+                    self.beginLegacy(locale: locale, name: name, sessionID: sid)
+                }
             } else {
-                self.beginLegacy(locale: locale, name: name)
+                self.beginLegacy(locale: locale, name: name, sessionID: sid)
             }
         }
     }
 
     /// macOS 26: SpeechAnalyzer, which recognizes many more languages offline and downloads each one once.
     @available(macOS 26.0, *)
-    private func beginTranscriber(locale: Locale, name: String) async {
+    private func beginTranscriber(locale: Locale, name: String, sessionID sid: UUID) async {
+        guard !_Concurrency.Task.isCancelled, wantsToListen, sessionID == sid else { return }
         let engine = TranscriberEngine()
         transcriber = engine
+        let isCurrent: @MainActor () -> Bool = { [weak self, weak engine] in
+            guard let self, let engine else { return false }
+            return self.wantsToListen && self.sessionID == sid && self.transcriber === engine
+        }
         do {
             try await engine.start(
                 locale: locale,
                 contextualStrings: contextualStrings(),
                 feed: feed,
-                onDownload: { [weak self] in self?.status = .downloadingLanguage(name) },
-                onText: { [weak self] text in self?.follow(text) })
-            guard wantsToListen, transcriber === engine else { return await engine.stop() }
+                isCurrentSession: isCurrent,
+                onDownload: { [weak self] in
+                    guard let self, isCurrent() else { return }
+                    self.status = .downloadingLanguage(name)
+                },
+                onText: { [weak self] text in
+                    guard let self, isCurrent() else { return }
+                    self.follow(text)
+                })
+            guard isCurrent() else {
+                await engine.stop()
+                return
+            }
             status = .listening
+        } catch is CancellationError {
+            await engine.stop()
+            if transcriber === engine {
+                feed.consumer = nil
+                transcriber = nil
+            }
         } catch {
             AppLogger.error("Speech analyzer failed for \(locale.identifier): \(error)")
+            await engine.stop()
             guard transcriber === engine else { return }
+            feed.consumer = nil
             transcriber = nil
-            status = .unsupportedLanguage(name)
+            if wantsToListen, sessionID == sid {
+                status = .unsupportedLanguage(name)
+            }
         }
     }
 
     /// Before macOS 26: SFSpeechRecognizer, on-device only.
-    private func beginLegacy(locale: Locale, name: String) {
+    private func beginLegacy(locale: Locale, name: String, sessionID sid: UUID) {
+        guard wantsToListen, sessionID == sid else { return }
         guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition else {
             status = .unsupportedLanguage(name)
             return
         }
         recognizer.queue = .main
         self.recognizer = recognizer
-        startLegacyTask()
+        self.legacyLocaleName = name
+        self.legacyRetryCount = 0
+        startLegacyTask(sessionID: sid)
         status = .listening
     }
 
     /// One recognition task. It ends on its own after a long stretch or a pause; a new one picks up where it left off.
-    private func startLegacyTask() {
-        guard wantsToListen, let recognizer else { return }
+    private func startLegacyTask(sessionID sid: UUID) {
+        guard wantsToListen, sessionID == sid, let recognizer else { return }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.requiresOnDeviceRecognition = true
@@ -200,21 +251,61 @@ final class SpeechFollower: ObservableObject {
 
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, self.sessionID == sid else { return }
                 if let result {
-                    self.follow(result.bestTranscription.formattedString)
+                    let text = result.bestTranscription.formattedString
+                    if !text.isEmpty {
+                        self.legacyRetryCount = 0
+                    }
+                    self.follow(text)
                 }
                 if error != nil || result?.isFinal == true {
                     request.endAudio()
                     self.task = nil
-                    // Start listening again right away; the next words go to the new task.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                        guard let self, self.wantsToListen, self.task == nil, self.recognizer != nil else { return }
-                        self.startLegacyTask()
+                    guard self.wantsToListen, self.recognizer != nil else { return }
+
+                    if let error, result?.isFinal != true {
+                        if Self.isPermanentSpeechError(error) || self.legacyRetryCount >= 3 {
+                            AppLogger.error("Speech recognition stopped after error: \(error)")
+                            self.feed.consumer = nil
+                            self.recognizer = nil
+                            self.status = SFSpeechRecognizer.authorizationStatus() == .authorized
+                                ? .unsupportedLanguage(self.legacyLocaleName)
+                                : .denied
+                            return
+                        }
+                        self.legacyRetryCount += 1
+                        let delay = min(3.0, 0.5 * Double(self.legacyRetryCount))
+                        self.scheduleLegacyRestart(sessionID: sid, after: delay)
+                    } else {
+                        self.legacyRetryCount = 0
+                        self.scheduleLegacyRestart(sessionID: sid, after: 0.1)
                     }
                 }
             }
         }
+    }
+
+    private func scheduleLegacyRestart(sessionID sid: UUID, after delay: TimeInterval) {
+        retryWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, self.wantsToListen, self.sessionID == sid,
+                  self.task == nil, self.recognizer != nil else { return }
+            self.startLegacyTask(sessionID: sid)
+        }
+        retryWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    private static func isPermanentSpeechError(_ error: Error) -> Bool {
+        if SFSpeechRecognizer.authorizationStatus() != .authorized { return true }
+        let ns = error as NSError
+        // Assistant/Siri domain asset/unsupported/denied errors (e.g. missing offline assets)
+        let permanentCodes: Set<Int> = [201, 203, 1101, 1700]
+        if ns.domain == "kAFAssistantErrorDomain" && permanentCodes.contains(ns.code) {
+            return true
+        }
+        return false
     }
 
     /// Script words the recognizer might not know (names, jargon), so it favors them.
@@ -411,27 +502,34 @@ private final class TranscriberEngine {
         locale: Locale,
         contextualStrings: [String],
         feed: AudioFeed,
+        isCurrentSession: @escaping @MainActor () -> Bool,
         onDownload: @escaping @MainActor () -> Void,
         onText: @escaping @MainActor (String) -> Void
     ) async throws {
+        guard isCurrentSession() else { throw CancellationError() }
         let transcriber = SpeechTranscriber(
             locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
         let modules: [any SpeechModule] = [transcriber]
 
         // The language model is downloaded once and then works offline.
         if await AssetInventory.status(forModules: modules) != .installed {
+            guard isCurrentSession() else { throw CancellationError() }
             if !(await AssetInventory.reservedLocales).contains(where: { $0.identifier == locale.identifier }) {
                 _ = try? await AssetInventory.reserve(locale: locale)
             }
+            guard isCurrentSession() else { throw CancellationError() }
             if let request = try await AssetInventory.assetInstallationRequest(supporting: modules) {
+                guard isCurrentSession() else { throw CancellationError() }
                 onDownload()
                 try await request.downloadAndInstall()
             }
         }
 
+        guard isCurrentSession() else { throw CancellationError() }
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: modules) else {
             throw CocoaError(.featureUnsupported)
         }
+        guard isCurrentSession() else { throw CancellationError() }
         let analyzer = SpeechAnalyzer(modules: modules)
         self.analyzer = analyzer
         let context = AnalysisContext()
@@ -439,6 +537,7 @@ private final class TranscriberEngine {
         try? await analyzer.setContext(context)
         try await analyzer.prepareToAnalyze(in: format)
 
+        guard isCurrentSession() else { throw CancellationError() }
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(64))
         self.continuation = continuation
         let converter = BufferConverter(to: format)
@@ -453,6 +552,7 @@ private final class TranscriberEngine {
             var finished = ""
             do {
                 for try await result in transcriber.results {
+                    guard isCurrentSession() else { break }
                     let text = String(result.text.characters)
                     if result.isFinal {
                         finished = String((finished + " " + text).suffix(400))

@@ -59,22 +59,25 @@ cp "${BIN_PATH}" "${MACOS_DIR}/${APP_NAME}"
 chmod +x "${MACOS_DIR}/${APP_NAME}"
 
 # Render Info.plist from template with concrete values and AppIcon entry.
-python3 - <<PY
+python3 - "${PROJECT_DIR}/DailyNotch/Info.plist" "${CONTENTS}/Info.plist" "${APP_NAME}" "${BUNDLE_ID}" "${VERSION}" "${BUILD_NUM}" <<'PY'
+import sys
 from pathlib import Path
-src = Path("${PROJECT_DIR}/DailyNotch/Info.plist").read_text(encoding="utf-8")
+
+src_path, dst_path, app_name, bundle_id, version, build_num = sys.argv[1:7]
+src = Path(src_path).read_text(encoding="utf-8")
 replacements = {
-    "\$(EXECUTABLE_NAME)": "${APP_NAME}",
-    "\$(PRODUCT_BUNDLE_IDENTIFIER)": "${BUNDLE_ID}",
-    "\$(PRODUCT_NAME)": "${APP_NAME}",
-    "\$(MARKETING_VERSION)": "${VERSION}",
-    "\$(CURRENT_PROJECT_VERSION)": "${BUILD_NUM}",
-    "\$(MACOSX_DEPLOYMENT_TARGET)": "14.0",
+    "$(EXECUTABLE_NAME)": app_name,
+    "$(PRODUCT_BUNDLE_IDENTIFIER)": bundle_id,
+    "$(PRODUCT_NAME)": app_name,
+    "$(MARKETING_VERSION)": version,
+    "$(CURRENT_PROJECT_VERSION)": build_num,
+    "$(MACOSX_DEPLOYMENT_TARGET)": "14.0",
 }
 for k, v in replacements.items():
     src = src.replace(k, v)
 if "CFBundleIconFile" not in src:
     src = src.replace("</dict>", "    <key>CFBundleIconFile</key>\n    <string>AppIcon</string>\n</dict>")
-Path("${CONTENTS}/Info.plist").write_text(src, encoding="utf-8")
+Path(dst_path).write_text(src, encoding="utf-8")
 PY
 
 # Compile Localizable.xcstrings into binary plist .lproj/Localizable.strings (same format Xcode produces).

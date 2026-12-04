@@ -86,6 +86,9 @@ final class NotchWindowController {
         isHiddenForTeleprompter = hidden
         if hidden {
             viewModel.expanded = false
+            let today = Date()
+            viewModel.selectedDate = today
+            viewModel.visibleMonth = today
             panel.orderOut(nil)
         } else {
             reposition(animated: false)

@@ -154,18 +154,21 @@ struct RichParagraphEditorView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
-        scroll.hasVerticalScroller = false
+        scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = false
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
 
-        let textView = RichParagraphNSTextView()
+        let textView = RichParagraphNSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
         textView.isEditable = true
         textView.isSelectable = true
         textView.isRichText = true
         textView.allowsUndo = true
         textView.drawsBackground = false
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
@@ -183,13 +186,16 @@ struct RichParagraphEditorView: NSViewRepresentable {
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
-        guard let textView = context.coordinator.textView as? RichParagraphNSTextView else { return }
+        let coordinator = context.coordinator
+        guard let textView = coordinator.textView as? RichParagraphNSTextView else { return }
         let font = fontName.flatMap { NSFont(name: $0, size: CGFloat(fontSize)) } ?? .systemFont(ofSize: CGFloat(fontSize))
         let color = NSColor.labelColor
         textView.baseFont = font
         textView.textColorValue = color
 
-        let contentMatch = context.coordinator.lastBoundBody == body && context.coordinator.lastBoundRTF == bodyRTF
+        let contentMatch = coordinator.hasLoadedContent
+            && coordinator.lastBoundBody == body
+            && coordinator.lastBoundRTF == bodyRTF
         if !contentMatch {
             // Loading never goes through didChangeText, so nothing here is reported back as an edit.
             if let rtf = bodyRTF, !rtf.isEmpty,
@@ -204,18 +210,28 @@ struct RichParagraphEditorView: NSViewRepresentable {
                 textView.textStorage?.setAttributedString(att)
             }
             textView.typingAttributes = [.font: font, .foregroundColor: color]
-            context.coordinator.lastBoundBody = body
-            context.coordinator.lastBoundRTF = bodyRTF
+            coordinator.lastBoundBody = body
+            coordinator.lastBoundRTF = bodyRTF
+            coordinator.hasLoadedContent = true
         }
 
-        textView.onContentDidChange = { plain, rtf in
-            if plain != context.coordinator.lastBoundBody || rtf != context.coordinator.lastBoundRTF {
-                context.coordinator.lastBoundBody = plain
-                context.coordinator.lastBoundRTF = rtf
-                self.body = plain
-                self.bodyRTF = rtf
+        let bodyBinding = $body
+        let rtfBinding = $bodyRTF
+        textView.onContentDidChange = { [weak coordinator] plain, rtf in
+            guard let coordinator else { return }
+            if plain != coordinator.lastBoundBody || rtf != coordinator.lastBoundRTF {
+                coordinator.lastBoundBody = plain
+                coordinator.lastBoundRTF = rtf
+                bodyBinding.wrappedValue = plain
+                rtfBinding.wrappedValue = rtf
             }
         }
+    }
+
+    static func dismantleNSView(_ nsView: NSScrollView, coordinator: Coordinator) {
+        (coordinator.textView as? RichParagraphNSTextView)?.onContentDidChange = nil
+        coordinator.textView = nil
+        coordinator.scrollView = nil
     }
 
     func makeCoordinator() -> Coordinator {
@@ -227,5 +243,6 @@ struct RichParagraphEditorView: NSViewRepresentable {
         var scrollView: NSScrollView?
         var lastBoundBody: String = ""
         var lastBoundRTF: Data?
+        var hasLoadedContent: Bool = false
     }
 }

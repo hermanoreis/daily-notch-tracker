@@ -26,7 +26,7 @@ final class ScriptStore: ObservableObject {
         currentScript?.body ?? ""
     }
 
-    private init(repository: ScriptRepositoryProtocol = ScriptRepository(), userDefaults: UserDefaults? = UserDefaults(suiteName: NotchyKeys.appGroupIdentifier)) {
+    private init(repository: ScriptRepositoryProtocol = ScriptRepository(), userDefaults: UserDefaults? = .standard) {
         self.repository = repository
         self.userDefaults = userDefaults
         self.selectedScriptId = userDefaults?.string(forKey: NotchyKeys.selectedScriptId).flatMap { UUID(uuidString: $0) }
@@ -49,9 +49,11 @@ final class ScriptStore: ObservableObject {
     private func runMigrationIfNeeded() {
         let standard = UserDefaults.standard
         if standard.bool(forKey: NotchyKeys.scriptsMigrationDone) { return }
-        standard.set(true, forKey: NotchyKeys.scriptsMigrationDone)
         guard let text = standard.string(forKey: NotchyKeys.prompterText),
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            standard.set(true, forKey: NotchyKeys.scriptsMigrationDone)
+            return
+        }
         let script = Script(
             title: NSLocalizedString("initial_script_title", comment: ""),
             body: text,
@@ -60,7 +62,10 @@ final class ScriptStore: ObservableObject {
         do {
             try repository.create(script)
             persistSelectedScriptId(script.id)
-        } catch {}
+            standard.set(true, forKey: NotchyKeys.scriptsMigrationDone)
+        } catch {
+            AppLogger.error("Could not migrate legacy prompter text: \(error)")
+        }
     }
 
     private func persistSelectedScriptId(_ id: UUID?) {
@@ -196,14 +201,33 @@ final class ScriptStore: ObservableObject {
 
     // MARK: - Folders
 
-    func createFolder(path: String) {
-        do {
-            try repository.createFolder(path: path)
-            load()
-        } catch {}
+    /// Normalizes a relative folder path and rejects `.` or `..` traversal segments.
+    static func validatedFolderPath(_ path: String) -> String? {
+        let segments = path
+            .split(separator: "/", omittingEmptySubsequences: true)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !segments.isEmpty else { return nil }
+        for seg in segments {
+            if seg == "." || seg == ".." { return nil }
+        }
+        return segments.joined(separator: "/")
     }
 
-    func deleteFolder(path: String, moveScriptsToParent: Bool) {
+    @discardableResult
+    func createFolder(path: String) -> Bool {
+        guard let cleanPath = Self.validatedFolderPath(path) else { return false }
+        do {
+            try repository.createFolder(path: cleanPath)
+            load()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    @discardableResult
+    func deleteFolder(path: String, moveScriptsToParent: Bool) -> Bool {
         // Reload even when a step fails, so the sidebar shows what is really on disk.
         defer { load() }
         do {
@@ -228,23 +252,39 @@ final class ScriptStore: ObservableObject {
                 }
             }
             try repository.deleteFolder(path: path)
+            return true
         } catch {
             AppLogger.error("Could not delete folder \(path): \(error)")
+            return false
         }
     }
 
     func moveScript(id: UUID, newFolderPath: String) {
+        let target: String
+        if newFolderPath.isEmpty {
+            target = ""
+        } else if let clean = Self.validatedFolderPath(newFolderPath) {
+            target = clean
+        } else {
+            return
+        }
         do {
-            try repository.moveScript(id: id, newFolderPath: newFolderPath)
+            try repository.moveScript(id: id, newFolderPath: target)
             load()
         } catch {}
     }
 
-    func renameFolder(oldPath: String, newPath: String) {
+    @discardableResult
+    func renameFolder(oldPath: String, newPath: String) -> Bool {
+        guard let cleanNewPath = Self.validatedFolderPath(newPath), cleanNewPath != oldPath else { return false }
+        defer { load() }
         do {
-            try repository.renameFolder(oldPath: oldPath, newPath: newPath)
-            load()
-        } catch {}
+            try repository.renameFolder(oldPath: oldPath, newPath: cleanNewPath)
+            return true
+        } catch {
+            AppLogger.error("Could not rename folder \(oldPath) to \(cleanNewPath): \(error)")
+            return false
+        }
     }
 
     /// Parent path: "Trabalho/2025" -> "Trabalho", "Trabalho" -> ""
@@ -315,21 +355,29 @@ final class ScriptStore: ObservableObject {
         guard panel.runModal() == .OK, let baseURL = panel.url else { return false }
         let fileManager = FileManager.default
         // A new folder each time, so an earlier export is never overwritten.
-        var exportFolder = baseURL.appendingPathComponent("Notchy Scripts", isDirectory: true)
+        var exportFolder = baseURL.appendingPathComponent("DailyNotch Scripts", isDirectory: true)
         var attempt = 2
         while fileManager.fileExists(atPath: exportFolder.path) {
-            exportFolder = baseURL.appendingPathComponent("Notchy Scripts \(attempt)", isDirectory: true)
+            exportFolder = baseURL.appendingPathComponent("DailyNotch Scripts \(attempt)", isDirectory: true)
             attempt += 1
         }
         do {
             try fileManager.createDirectory(at: exportFolder, withIntermediateDirectories: true)
+            let canonicalExportRoot = exportFolder.standardizedFileURL.path
             for script in scripts {
                 let targetDir: URL
                 if script.folderPath.isEmpty {
                     targetDir = exportFolder
+                } else if let safePath = Self.validatedFolderPath(script.folderPath) {
+                    let candidate = exportFolder.appendingPathComponent(safePath, isDirectory: true).standardizedFileURL
+                    if candidate.path == canonicalExportRoot || candidate.path.hasPrefix(canonicalExportRoot + "/") {
+                        targetDir = candidate
+                        try fileManager.createDirectory(at: targetDir, withIntermediateDirectories: true)
+                    } else {
+                        targetDir = exportFolder
+                    }
                 } else {
-                    targetDir = exportFolder.appendingPathComponent(script.folderPath, isDirectory: true)
-                    try fileManager.createDirectory(at: targetDir, withIntermediateDirectories: true)
+                    targetDir = exportFolder
                 }
                 // Two scripts with the same title get "Title 2.txt" and so on instead of replacing each other.
                 let base = sanitizedFileName(for: script.title)

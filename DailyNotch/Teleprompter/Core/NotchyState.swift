@@ -34,10 +34,20 @@ final class NotchyState: ObservableObject {
             return MainActor.assumeIsolated { self.isListening && self.voiceMode == .level && self.audioMonitor.isSpeaking }
         }
 
-        // The follower reads whatever script is on the prompter.
+        // Wake/sleep the 120 Hz scroll timer when Follow mode gets a new scroll target or finishes easing.
+        scrollController.onFollowTargetChanged = { [weak self] in
+            DispatchQueue.main.async { self?.updateScrollActivity() }
+        }
+
+        // The follower reads whatever script is on the prompter. Derive the body from the emitted
+        // values directly because `@Published` emits on `willSet` before `store.currentScriptBody` updates.
         let store = ScriptStore.shared
         Publishers.CombineLatest(store.$scripts, store.$selectedScriptId)
-            .map { _, _ in store.currentScriptBody }
+            .map { scripts, selectedId -> String in
+                guard let id = selectedId,
+                      let script = scripts.first(where: { $0.id == id }) else { return "" }
+                return script.body
+            }
             .removeDuplicates()
             .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
             .sink { [weak self] body in self?.speechFollower.setScript(body) }
@@ -145,13 +155,14 @@ final class NotchyState: ObservableObject {
         appliedLocale = locale
     }
 
-    /// Runs the scroll timer only while something can move the text: play, speech in "voice level", or "follow my words".
+    /// Runs the scroll timer only while something can move the text: play, speech in "voice level", or an active follow target.
     private func updateScrollActivity() {
         let onScreen = isPrompterActive && windowController.isExpanded
         let listen = onScreen && isListening
         let playing = UserDefaults.standard.bool(forKey: NotchyKeys.autoScrollPlaying)
-        let voiceMoves = listen && (voiceMode == .follow || audioMonitor.isSpeaking)
-        scrollController.isActive = onScreen && (playing || voiceMoves)
+        let followMoves = listen && voiceMode == .follow && scrollController.hasPendingFollowMovement
+        let levelMoves = listen && voiceMode == .level && audioMonitor.isSpeaking
+        scrollController.isActive = onScreen && (playing || followMoves || levelMoves)
     }
 
     /// Back to the top of the script (⌘0).

@@ -3,8 +3,10 @@ import AppKit
 
 /// Hex string (e.g. "FFFFFF" or "AARRGGBB") to SwiftUI Color. Used for text and buttons.
 func colorFromHex(_ hex: String) -> Color {
-    let (r, g, b, a) = componentsFromHex(hex)
-    return Color(red: r, green: g, blue: b, opacity: a > 0 ? a : 1)
+    let s = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+    let (r, g, b, a) = componentsFromHex(s)
+    let opacity = s.count == 8 ? a : 1
+    return Color(red: r, green: g, blue: b, opacity: opacity)
 }
 
 /// Same as colorFromHex but ignores alpha (for button/icon tint). Default opacity applied by callers.

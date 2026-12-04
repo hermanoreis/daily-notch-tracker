@@ -59,6 +59,8 @@ struct TeleprompterView: View {
     /// A reference, not @State, so the scroll timer reads the live value from its closure.
     @State private var hoverState = HoverState()
     @State private var showOnboarding = false
+    @State private var showPasteSaveError = false
+    @State private var unsavedPastedText: String?
 
     private var isFollowingWords: Bool {
         voiceControlEnabled && voiceModeRaw == VoiceMode.follow.rawValue
@@ -172,12 +174,14 @@ struct TeleprompterView: View {
                     Color.clear.frame(height: notchTopPadding)
                     TeleprompterTextView(
                         text: prompterText,
+                        scriptId: scriptStore.selectedScriptId,
                         scrollController: scrollController,
                         speechFollower: speechFollower,
                         fontSize: fontSize,
                         textColor: colorFromHex(textColorHex),
                         textOpacity: textOpacity,
                         alignmentMode: textAlignment,
+                        isFollowingWords: isFollowingWords,
                         showsReadingPosition: isFollowingWords && highlightSpokenText
                     )
                     .scaleEffect(x: mirrorScaleX, y: mirrorScaleY)
@@ -193,6 +197,7 @@ struct TeleprompterView: View {
                             voiceControlEnabled: $voiceControlEnabled,
                             listeningIcon: listeningIcon,
                             listeningHelp: listeningHelp,
+                            isFollowingWords: isFollowingWords,
                             autoScrollPlaying: $autoScrollPlaying,
                             mirrorMode: $mirrorMode,
                             textAlignment: $textAlignment,
@@ -280,8 +285,28 @@ struct TeleprompterView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .teleprompterDidPaste)) { notification in
             guard let pasted = notification.userInfo?["pastedText"] as? String, !pasted.isEmpty else { return }
-            scriptStore.createScript(fromPaste: pasted)
-            NotchyState.shared.resetReading()
+            if scriptStore.createScript(fromPaste: pasted) != nil {
+                unsavedPastedText = nil
+                NotchyState.shared.resetReading()
+            } else {
+                unsavedPastedText = pasted
+                showPasteSaveError = true
+            }
+        }
+        .alert(String(localized: "paste_save_error_title"), isPresented: $showPasteSaveError) {
+            Button(String(localized: "ok"), role: .cancel) {}
+            if let text = unsavedPastedText {
+                Button(String(localized: "retry")) {
+                    if scriptStore.createScript(fromPaste: text) != nil {
+                        unsavedPastedText = nil
+                        NotchyState.shared.resetReading()
+                    } else {
+                        showPasteSaveError = true
+                    }
+                }
+            }
+        } message: {
+            Text(String(localized: "paste_save_error_message"))
         }
         .overlay(WindowAccessor(windowController: windowController))
         .overlay(alignment: .top) {

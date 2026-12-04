@@ -2154,13 +2154,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Text shown in the bar when Notchy is collapsed (e.g. your name). Up to 20 characters. Leave empty for \"Notchy\"."
+            "value": "Text shown in the bar when DailyNotch is collapsed (e.g. your name). Up to 20 characters. Leave empty for \"DailyNotch\"."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Texto exibido na barra quando o Notchy está recolhido (ex.: seu nome). Até 20 caracteres. Deixe em branco para \"Notchy\"."
+            "value": "Texto exibido na barra quando o DailyNotch está recolhido (ex.: seu nome). Até 20 caracteres. Deixe em branco para \"DailyNotch\"."
           }
         }
       }
@@ -2357,6 +2357,22 @@
         }
       }
     },
+    "editor_theme_dark": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escuro"
+          }
+        }
+      }
+    },
     "editor_theme_help": {
       "localizations": {
         "en": {
@@ -2369,6 +2385,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claro = fundo branco; Escuro = fundo preto. O tema só afeta esta janela do editor."
+          }
+        }
+      }
+    },
+    "editor_theme_light": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claro"
+          }
+        }
+      }
+    },
+    "editor_theme_system": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistema"
           }
         }
       }
@@ -2570,13 +2618,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speech recognition is off for Notchy in System Settings"
+            "value": "Speech recognition is off for DailyNotch in System Settings"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O reconhecimento de fala está desligado para o Notchy nos Ajustes do Sistema"
+            "value": "O reconhecimento de fala está desligado para o DailyNotch nos Ajustes do Sistema"
           }
         }
       }
@@ -2586,13 +2634,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow Notchy in Privacy & Security → Speech Recognition, then turn the voice off and on."
+            "value": "Allow DailyNotch in Privacy & Security → Speech Recognition, then turn the voice off and on."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permita o Notchy em Privacidade e Segurança → Reconhecimento de Fala, depois desligue e ligue a voz."
+            "value": "Permita o DailyNotch em Privacidade e Segurança → Reconhecimento de Fala, depois desligue e ligue a voz."
           }
         }
       }
@@ -2885,6 +2933,38 @@
         }
       }
     },
+    "label_editor_font_size": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor font size"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamanho da fonte do editor"
+          }
+        }
+      }
+    },
+    "label_editor_theme": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor theme"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tema do editor"
+          }
+        }
+      }
+    },
     "label_expanded_height": {
       "localizations": {
         "en": {
@@ -2929,6 +3009,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tamanho da fonte"
+          }
+        }
+      }
+    },
+    "label_height": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Height"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altura"
           }
         }
       }
@@ -3242,13 +3338,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notchy teleprompter"
+            "value": "DailyNotch teleprompter"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notchy – Teleprompter"
+            "value": "DailyNotch – Teleprompter"
           }
         }
       }
@@ -3274,13 +3370,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS blocks the microphone for Notchy. Allow it in Privacy & Security → Microphone."
+            "value": "macOS blocks the microphone for DailyNotch. Allow it in Privacy & Security → Microphone."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O macOS está bloqueando o microfone para o Notchy. Permita em Privacidade e Segurança → Microfone."
+            "value": "O macOS está bloqueando o microfone para o DailyNotch. Permita em Privacidade e Segurança → Microfone."
           }
         }
       }
@@ -3306,13 +3402,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only Notchy uses this microphone; your Mac's default input stays as it is."
+            "value": "Only DailyNotch uses this microphone; your Mac's default input stays as it is."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Só o Notchy usa este microfone; a entrada padrão do Mac continua a mesma."
+            "value": "Só o DailyNotch usa este microfone; a entrada padrão do Mac continua a mesma."
           }
         }
       }
@@ -3524,13 +3620,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose which display Notchy appears on (notch/menu bar area)."
+            "value": "Choose which display DailyNotch appears on (notch/menu bar area)."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escolha em qual tela o Notchy aparece (na faixa do notch/menu bar)."
+            "value": "Escolha em qual tela o DailyNotch aparece (na faixa do notch/menu bar)."
           }
         }
       }
@@ -3646,13 +3742,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notchy ▼"
+            "value": "DailyNotch ▼"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notchy ▼"
+            "value": "DailyNotch ▼"
           }
         }
       }
@@ -3781,6 +3877,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abrir configurações"
+          }
+        }
+      }
+    },
+    "paste_save_error_message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DailyNotch could not write to the Scripts folder. Your pasted text is still in the teleprompter—check folder permissions and try again."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O DailyNotch não conseguiu gravar na pasta de Roteiros. Seu texto colado continua no teleprompter — verifique as permissões da pasta e tente novamente."
+          }
+        }
+      }
+    },
+    "paste_save_error_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save pasted script"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível salvar o roteiro colado"
           }
         }
       }
@@ -4037,6 +4165,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restaurar os ajustes padrão?"
+          }
+        }
+      }
+    },
+    "retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tentar novamente"
           }
         }
       }
@@ -4414,13 +4558,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notchy follows your Mac's language. You can pick another one just for Notchy"
+            "value": "DailyNotch follows your Mac's language. You can pick another one just for DailyNotch"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Notchy segue o idioma do Mac. Você pode escolher outro só para o Notchy"
+            "value": "O DailyNotch segue o idioma do Mac. Você pode escolher outro só para o DailyNotch"
           }
         }
       }
@@ -4446,13 +4590,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start Notchy when you log in to your Mac"
+            "value": "Start DailyNotch when you log in to your Mac"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre o Notchy quando você entra no Mac"
+            "value": "Abre o DailyNotch quando você entra no Mac"
           }
         }
       }
@@ -4942,13 +5086,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "From the Notchy menu in the menu bar, or while any Notchy window is in front."
+            "value": "From the DailyNotch menu in the menu bar, or while any DailyNotch window is in front."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "No menu do Notchy na barra de menus, ou com qualquer janela do Notchy na frente."
+            "value": "No menu do DailyNotch na barra de menus, ou com qualquer janela do DailyNotch na frente."
           }
         }
       }
@@ -4958,13 +5102,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notchy"
+            "value": "DailyNotch"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notchy"
+            "value": "DailyNotch"
           }
         }
       }
@@ -5022,13 +5166,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn off \"stealth\" so Notchy appears in recordings and screenshots."
+            "value": "Off asks macOS to exclude the teleprompter window from screen sharing and recordings (best-effort legacy flag; some capture tools may still include it). Turn on to show the teleprompter in captures."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desative o \"stealth\" para que o Notchy apareça em gravações e screenshots."
+            "value": "Desligado pede ao macOS para ocultar o teleprompter em compartilhamentos de tela e gravações (recurso legado de melhor esforço; algumas ferramentas de captura ainda podem exibi-lo). Ligue para exibir nas capturas."
           }
         }
       }
@@ -5358,13 +5502,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notchy recognizes what you say, on this Mac, and keeps the line you are reading in view. Skip a sentence or go back and it follows."
+            "value": "DailyNotch recognizes what you say, on this Mac, and keeps the line you are reading in view. Skip a sentence or go back and it follows."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Notchy reconhece o que você fala, neste Mac, e mantém à vista a linha que você está lendo. Pule uma frase ou volte e ele acompanha."
+            "value": "O DailyNotch reconhece o que você fala, neste Mac, e mantém à vista a linha que você está lendo. Pule uma frase ou volte e ele acompanha."
           }
         }
       }
@@ -5454,13 +5598,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notchy window transparency (0–100%)."
+            "value": "DailyNotch window transparency (0–100%)."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transparência da janela do Notchy (0–100%)."
+            "value": "Transparência da janela do DailyNotch (0–100%)."
           }
         }
       }
@@ -5470,13 +5614,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notchy Settings"
+            "value": "DailyNotch Settings"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajustes do Notchy"
+            "value": "Ajustes do DailyNotch"
           }
         }
       }

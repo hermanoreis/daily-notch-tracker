@@ -44,14 +44,23 @@ struct ScriptsWindowContent: View {
             .ignoresSafeArea(.container, edges: .top)
         }
         .onAppear {
-            selectedScriptId = selectedScriptId ?? store.selectedScriptId
-            if let id = selectedScriptId, let folder = store.scripts.first(where: { $0.id == id })?.folderPath, !folder.isEmpty {
-                expandedFolderPaths.insert(folder)
-            }
+            selectScriptAndReveal(selectedScriptId ?? store.selectedScriptId)
             handle(navigation.request)
         }
         .onChange(of: navigation.request) { _, request in handle(request) }
         .preferredColorScheme(colorScheme)
+    }
+
+    private func selectScriptAndReveal(_ id: UUID?) {
+        selectedScriptId = id
+        guard let id,
+              let folder = store.scripts.first(where: { $0.id == id })?.folderPath,
+              !folder.isEmpty else { return }
+        var current = ""
+        for part in folder.split(separator: "/", omittingEmptySubsequences: true) {
+            current = current.isEmpty ? String(part) : current + "/" + part
+            expandedFolderPaths.insert(current)
+        }
     }
 
     private var placeholder: some View {
@@ -74,7 +83,7 @@ struct ScriptsWindowContent: View {
             body: "",
             folderPath: selectedFolderPath
         ) {
-            selectedScriptId = id
+            selectScriptAndReveal(id)
         }
     }
 
@@ -83,7 +92,7 @@ struct ScriptsWindowContent: View {
         navigation.request = nil
         switch request.kind {
         case .newScript: createScript()
-        case .select(let id): selectedScriptId = id
+        case .select(let id): selectScriptAndReveal(id)
         }
     }
 }

@@ -152,7 +152,6 @@ fileprivate final class DragHandleMouseView: NSView {
         dragStartWindowOrigin = window.frame.origin
         dragStartScreenLocation = NSEvent.mouseLocation
         didDrag = false
-        UserDefaults.standard.set(false, forKey: NotchyKeys.windowPinnedToNotch)
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -172,13 +171,16 @@ fileprivate final class DragHandleMouseView: NSView {
         defer {
             dragStartWindowOrigin = nil
             dragStartScreenLocation = nil
+            didDrag = false
         }
         guard let window = window, let controller = windowController else { return }
-        let finalOrigin = window.frame.origin
-        controller.commitWindowFreeOrigin(finalOrigin)
-        if event.clickCount == 2 && !didDrag {
-            controller.pinWindowToNotch()
-        } else if controller.shouldSnapToNotch() {
+        if didDrag {
+            let finalOrigin = window.frame.origin
+            controller.commitWindowFreeOrigin(finalOrigin)
+            if controller.shouldSnapToNotch() {
+                controller.pinWindowToNotch()
+            }
+        } else if event.clickCount == 2 {
             controller.pinWindowToNotch()
         }
     }
@@ -233,6 +235,7 @@ struct ControlBarView: View {
     @Binding var voiceControlEnabled: Bool
     let listeningIcon: String
     let listeningHelp: String
+    let isFollowingWords: Bool
     @Binding var autoScrollPlaying: Bool
     @Binding var mirrorMode: Int
     @Binding var textAlignment: Int
@@ -270,10 +273,15 @@ struct ControlBarView: View {
                 voiceControlEnabled.toggle()
             }
             .help(listeningHelp)
-            ControlBarButton(icon: autoScrollPlaying ? "pause.fill" : "play.fill", active: autoScrollPlaying) {
+            ControlBarButton(icon: autoScrollPlaying && !isFollowingWords ? "pause.fill" : "play.fill",
+                             active: autoScrollPlaying && !isFollowingWords) {
                 autoScrollPlaying.toggle()
             }
-            .help(autoScrollPlaying ? String(localized: "scroll_pause") : String(localized: "scroll_auto"))
+            .disabled(isFollowingWords)
+            .opacity(isFollowingWords ? 0.35 : 1)
+            .help(isFollowingWords
+                  ? String(localized: "follow_listening_help")
+                  : (autoScrollPlaying ? String(localized: "scroll_pause") : String(localized: "scroll_auto")))
             ControlBarButton(icon: mirrorModeIcon, active: mirrorMode != 0) {
                 mirrorMode = (mirrorMode + 1) % 4
             }
@@ -306,10 +314,15 @@ struct ControlBarView: View {
                     voiceControlEnabled.toggle()
                 }
                 .help(listeningHelp)
-                ControlBarButton(icon: autoScrollPlaying ? "pause.fill" : "play.fill", active: autoScrollPlaying) {
+                ControlBarButton(icon: autoScrollPlaying && !isFollowingWords ? "pause.fill" : "play.fill",
+                                 active: autoScrollPlaying && !isFollowingWords) {
                     autoScrollPlaying.toggle()
                 }
-                .help(autoScrollPlaying ? String(localized: "scroll_pause") : String(localized: "scroll_auto_short"))
+                .disabled(isFollowingWords)
+                .opacity(isFollowingWords ? 0.35 : 1)
+                .help(isFollowingWords
+                      ? String(localized: "follow_listening_help")
+                      : (autoScrollPlaying ? String(localized: "scroll_pause") : String(localized: "scroll_auto_short")))
                 ControlBarButton(icon: mirrorModeIcon, active: mirrorMode != 0) {
                     mirrorMode = (mirrorMode + 1) % 4
                 }
@@ -345,8 +358,10 @@ struct ControlBarView: View {
                     Label(voiceControlEnabled ? String(localized: "voice_off") : String(localized: "voice_on"), systemImage: listeningIcon)
                 }
                 Button(action: { autoScrollPlaying.toggle() }) {
-                    Label(autoScrollPlaying ? String(localized: "scroll_pause_short") : String(localized: "scroll_auto_short"), systemImage: autoScrollPlaying ? "pause.fill" : "play.fill")
+                    Label(autoScrollPlaying && !isFollowingWords ? String(localized: "scroll_pause_short") : String(localized: "scroll_auto_short"),
+                          systemImage: autoScrollPlaying && !isFollowingWords ? "pause.fill" : "play.fill")
                 }
+                .disabled(isFollowingWords)
                 Divider()
                 Menu(String(localized: "mirror_menu")) {
                     Button(String(localized: "mirror_normal")) { mirrorMode = 0 }
