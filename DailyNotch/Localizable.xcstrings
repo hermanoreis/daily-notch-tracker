@@ -3886,13 +3886,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "DailyNotch could not write to the Scripts folder. Your pasted text is still in the teleprompter—check folder permissions and try again."
+            "value": "DailyNotch could not write to the Scripts folder. Your pasted text is retained for the Retry action—check folder permissions and try again."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O DailyNotch não conseguiu gravar na pasta de Roteiros. Seu texto colado continua no teleprompter — verifique as permissões da pasta e tente novamente."
+            "value": "O DailyNotch não conseguiu gravar na pasta de Roteiros. Seu texto colado foi mantido para a ação Tentar novamente — verifique as permissões da pasta e tente de novo."
           }
         }
       }

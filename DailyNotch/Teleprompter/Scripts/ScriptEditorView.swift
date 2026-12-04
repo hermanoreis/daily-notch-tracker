@@ -78,6 +78,7 @@ struct ScriptEditorView: View {
                 title = s.title
                 editingBody = s.body
                 editingRTF = s.bodyRTF
+                store.activeDraftFlusher = (id: s.id, flush: { commitNow() })
             }
             .onChange(of: s.title) { _, newValue in
                 if title != newValue { title = newValue }
@@ -91,7 +92,12 @@ struct ScriptEditorView: View {
             .onChange(of: editingBody) { _, _ in commitBody() }
             .onChange(of: editingRTF) { _, _ in commitBody() }
             // Switching scripts or closing the window saves what the 400 ms wait had not saved yet.
-            .onDisappear { commitNow() }
+            .onDisappear {
+                commitNow()
+                if store.activeDraftFlusher?.id == s.id {
+                    store.activeDraftFlusher = nil
+                }
+            }
             // Quitting from the menu bar never calls onDisappear; save what is still waiting.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                 commitNow()

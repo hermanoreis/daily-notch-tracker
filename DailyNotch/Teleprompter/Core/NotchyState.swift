@@ -155,14 +155,16 @@ final class NotchyState: ObservableObject {
         appliedLocale = locale
     }
 
-    /// Runs the scroll timer only while something can move the text: play, speech in "voice level", or an active follow target.
+    /// Runs the scroll timer only while something can move the text: play (outside Follow mode), speech in "voice level", or an active follow target.
     private func updateScrollActivity() {
         let onScreen = isPrompterActive && windowController.isExpanded
         let listen = onScreen && isListening
         let playing = UserDefaults.standard.bool(forKey: NotchyKeys.autoScrollPlaying)
-        let followMoves = listen && voiceMode == .follow && scrollController.hasPendingFollowMovement
+        let isFollowing = listen && voiceMode == .follow
+        let followMoves = isFollowing && scrollController.hasPendingFollowMovement
         let levelMoves = listen && voiceMode == .level && audioMonitor.isSpeaking
-        scrollController.isActive = onScreen && (playing || followMoves || levelMoves)
+        let autoPlayMoves = !isFollowing && playing
+        scrollController.isActive = onScreen && (autoPlayMoves || followMoves || levelMoves)
     }
 
     /// Back to the top of the script (⌘0).

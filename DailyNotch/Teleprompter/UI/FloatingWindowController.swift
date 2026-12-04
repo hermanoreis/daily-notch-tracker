@@ -82,14 +82,21 @@ final class FloatingWindowController: ObservableObject {
         }
     }
 
-    /// Saves current window width/height so they are restored when expanding from collapsed.
+    /// Saves current window width/height only when they were not constrained down by a narrower/shorter display.
+    /// Explicit resizes already persist via `commitResize(width:height:)`.
     private func persistCurrentWindowSizeBeforeCollapse() {
         guard let window = window, isExpanded else { return }
         let frame = window.frame
-        if frame.width >= Self.minWindowWidth {
+        let savedWidth = UserDefaults.standard.double(forKey: NotchyKeys.windowWidth)
+        let savedHeight = UserDefaults.standard.double(forKey: NotchyKeys.windowHeight)
+        let visibleSize = (screenContaining(window: window) ?? targetScreen())?.visibleFrame.size
+
+        let widthWasConstrained = savedWidth > 0 && visibleSize.map { savedWidth > Double($0.width) } == true
+        if savedWidth > 0, !widthWasConstrained, frame.width >= Self.minWindowWidth {
             UserDefaults.standard.set(frame.width, forKey: NotchyKeys.windowWidth)
         }
-        if frame.height >= 200 {
+        let heightWasConstrained = savedHeight > 0 && visibleSize.map { savedHeight > Double($0.height) } == true
+        if savedHeight > 0, !heightWasConstrained, frame.height >= 200 {
             UserDefaults.standard.set(frame.height, forKey: NotchyKeys.windowHeight)
         }
     }
@@ -146,8 +153,8 @@ final class FloatingWindowController: ObservableObject {
             if let fallback = targetScreen() ?? NSScreen.screens.first {
                 let safe = ensureFrameOnDisplay(candidate, fallbackScreen: fallback)
                 committed = safe.origin
-                if safe.origin != window.frame.origin {
-                    window.setFrameOrigin(safe.origin)
+                if safe != window.frame {
+                    window.setFrame(safe, display: true)
                 }
             }
             if let screen = screenContaining(window: window), let displayID = screen.displayID {

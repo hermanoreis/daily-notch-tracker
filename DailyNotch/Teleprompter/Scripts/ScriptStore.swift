@@ -15,6 +15,17 @@ final class ScriptStore: ObservableObject {
     @Published private(set) var folderPaths: [String] = []
     @Published private(set) var selectedScriptId: UUID?
 
+    /// Synchronous hook registered by the active `ScriptEditorView` so sidebar actions
+    /// (Duplicate, Export, Use in Teleprompter) commit any debounced edits before reading.
+    var activeDraftFlusher: (id: UUID, flush: () -> Void)?
+
+    func flushActiveDraftIfNeeded(for id: UUID? = nil) {
+        guard let flusher = activeDraftFlusher else { return }
+        if id == nil || flusher.id == id {
+            flusher.flush()
+        }
+    }
+
     /// Script currently selected for the teleprompter (if any).
     var currentScript: Script? {
         guard let id = selectedScriptId else { return nil }
@@ -86,6 +97,7 @@ final class ScriptStore: ObservableObject {
     /// Puts the script on the prompter, from the top, and brings the prompter up.
     @MainActor
     func showInTeleprompter(id: UUID) {
+        flushActiveDraftIfNeeded(for: id)
         selectScript(id: id)
         NotchyState.shared.resetReading()
         AppDelegate.shared?.openTeleprompter()
@@ -186,6 +198,7 @@ final class ScriptStore: ObservableObject {
     }
 
     func duplicateScript(id: UUID) {
+        flushActiveDraftIfNeeded(for: id)
         guard let script = scripts.first(where: { $0.id == id }) else { return }
         let copy = Script(
             title: script.title + NSLocalizedString("script_copy_suffix", comment: ""),
@@ -276,7 +289,23 @@ final class ScriptStore: ObservableObject {
 
     @discardableResult
     func renameFolder(oldPath: String, newPath: String) -> Bool {
-        guard let cleanNewPath = Self.validatedFolderPath(newPath), cleanNewPath != oldPath else { return false }
+        guard let cleanNewPath = Self.validatedFolderPath(newPath),
+              cleanNewPath != oldPath,
+              !cleanNewPath.hasPrefix(oldPath + "/") else { return false }
+
+        // Collect all explicit and script-implied folder paths (including ancestors) so we never silently merge into an existing folder.
+        var existingFolders = Set<String>()
+        func addWithAncestors(_ path: String) {
+            var current = ""
+            for part in path.split(separator: "/", omittingEmptySubsequences: true) {
+                current = current.isEmpty ? String(part) : current + "/" + part
+                existingFolders.insert(current)
+            }
+        }
+        for p in folderPaths { addWithAncestors(p) }
+        for s in scripts where !s.folderPath.isEmpty { addWithAncestors(s.folderPath) }
+        guard !existingFolders.contains(cleanNewPath) else { return false }
+
         defer { load() }
         do {
             try repository.renameFolder(oldPath: oldPath, newPath: cleanNewPath)
@@ -331,6 +360,7 @@ final class ScriptStore: ObservableObject {
 
     /// Presents save panel and exports the script body as plain text. Returns true if user saved.
     func exportScriptAsTXT(id: UUID) -> Bool {
+        flushActiveDraftIfNeeded(for: id)
         guard let script = scripts.first(where: { $0.id == id }) else { return false }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]

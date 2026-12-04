@@ -54,10 +54,11 @@ struct ScriptsWindowContent: View {
     private func selectScriptAndReveal(_ id: UUID?) {
         selectedScriptId = id
         guard let id,
-              let folder = store.scripts.first(where: { $0.id == id })?.folderPath,
-              !folder.isEmpty else { return }
+              let script = store.scripts.first(where: { $0.id == id }) else { return }
+        selectedFolderPath = script.folderPath
+        guard !script.folderPath.isEmpty else { return }
         var current = ""
-        for part in folder.split(separator: "/", omittingEmptySubsequences: true) {
+        for part in script.folderPath.split(separator: "/", omittingEmptySubsequences: true) {
             current = current.isEmpty ? String(part) : current + "/" + part
             expandedFolderPaths.insert(current)
         }
